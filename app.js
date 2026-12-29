@@ -262,21 +262,23 @@ function periodRow({ label, income, expense, net, balance }, largest) {
 }
 
 function renderChart(type, list) {
-  const rows = categoryNames(type)
-    .map((name) => ({ name, total: sum(list.filter((e) => e.type === type && e.category === name)) }))
-    .filter((c) => c.total > 0)
-    .sort((a, b) => b.total - a.total);
-  const chart = $(`${type}-chart`);
+  const totalsByName = categoryNames(type)
+    .map((name) => ({ name, total: sum(list.filter((e) => e.type === type && e.category === name)) }));
+  drawBars($(`${type}-chart`), totalsByName, type, `No ${type} to show.`);
+}
 
+// Draws one labelled bar for each total above zero, largest first.
+function drawBars(chart, totalsByName, barClass, emptyText) {
+  const rows = totalsByName.filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
   if (rows.length === 0) {
-    chart.replaceChildren(element("p", "muted", `No ${type} to show.`));
+    chart.replaceChildren(element("p", "muted", emptyText));
     return;
   }
 
   chart.replaceChildren(...rows.map(({ name, total }) => {
     const row = element("div", "bar-row");
     const track = element("div", "track");
-    track.append(makeBar(type, total, rows[0].total));
+    track.append(makeBar(barClass, total, rows[0].total));
     row.append(element("span", "", name), track, element("span", "bar-value", money.format(total)));
     return row;
   }));
@@ -442,29 +444,40 @@ function submitEntry(event) {
   render();
 }
 
-function toCsv(list) {
+function csvText(rows) {
   const cell = (value) => {
     let text = String(value);
     // Stop spreadsheets from running a note such as "=1+1" as a formula.
     if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;
   };
+  return rows.map((row) => row.map(cell).join(",")).join("\r\n");
+}
+
+// Undoes the apostrophe that csvText adds before formula characters.
+function plainText(text) {
+  return text.replace(/^'(?=[=+\-@])/, "");
+}
+
+function toCsv(list) {
   const rows = list.map((e) => [e.date, TYPE_NAMES[e.type], e.category, e.note, e.amount.toFixed(2)]);
-  return [["Date", "Type", "Category", "Note", "Amount"], ...rows]
-    .map((row) => row.map(cell).join(","))
-    .join("\r\n");
+  return csvText([["Date", "Type", "Category", "Note", "Amount"], ...rows]);
+}
+
+function downloadCsv(text, filename) {
+  // The leading BOM lets Excel read non-English notes correctly.
+  const blob = new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8" });
+  const link = element("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function exportCsv() {
-  // The leading BOM lets Excel read non-English notes correctly.
-  const blob = new Blob(["\uFEFF" + toCsv(visibleEntries())], { type: "text/csv;charset=utf-8" });
-  const link = element("a");
-  link.href = URL.createObjectURL(blob);
   const year = $("filter-year").value;
   const period = $("filter-month").value || (year ? `FY${yearLabel(Number(year))}` : "all");
-  link.download = `cashflow-${period}.csv`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadCsv(toCsv(visibleEntries()), `cashflow-${period}.csv`);
 }
 
 // ---------- CSV import ----------
@@ -522,8 +535,7 @@ function readEntries(text) {
     // Files from the earlier expense tracker have no Type column.
     const kind = type === -1 ? "expense" : get(type).toLowerCase();
     const known = Object.hasOwn(knownNames, kind) ? knownNames[kind] : null;
-    // Undo the apostrophe that toCsv adds before formula characters.
-    const plain = (column) => get(column).replace(/^'(?=[=+\-@])/, "");
+    const plain = (column) => plainText(get(column));
     const name = cleanName(plain(category));
     const existing = known && findCategory(known, name);
     const entry = {
@@ -552,17 +564,26 @@ function readEntries(text) {
   return { valid, problems, newCategories };
 }
 
-// Skips entries already saved. Counting matches keeps genuine repeats,
+const entryKey = (e) => JSON.stringify([e.date, e.type, e.category, e.note, e.amount]);
+
+// Skips items already saved. Counting matches keeps genuine repeats,
 // such as two identical bus fares on one day.
-function withoutDuplicates(list) {
-  const key = (e) => JSON.stringify([e.date, e.type, e.category, e.note, e.amount]);
+function withoutDuplicates(list, savedItems, key) {
   const saved = new Map();
-  for (const e of entries) saved.set(key(e), (saved.get(key(e)) ?? 0) + 1);
-  return list.filter((e) => {
-    const left = saved.get(key(e)) ?? 0;
-    if (left > 0) saved.set(key(e), left - 1);
+  for (const item of savedItems) saved.set(key(item), (saved.get(key(item)) ?? 0) + 1);
+  return list.filter((item) => {
+    const left = saved.get(key(item)) ?? 0;
+    if (left > 0) saved.set(key(item), left - 1);
     return left === 0;
   });
+}
+
+function importSummary(added, valid, problems, newCategories = []) {
+  const lines = [`Added ${added}. Already saved: ${valid - added}. Rows with problems: ${problems.length}.`];
+  if (newCategories.length > 0) lines.push(`New categories: ${newCategories.join(", ")}.`);
+  lines.push(...problems.slice(0, 5));
+  if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
+  return lines.join("\n");
 }
 
 async function importCsv(file) {
@@ -570,21 +591,26 @@ async function importCsv(file) {
   status.textContent = "";
   try {
     const { valid, problems, newCategories } = readEntries(await file.text());
-    const added = withoutDuplicates(valid);
+    const added = withoutDuplicates(valid, entries, entryKey);
     if (added.length > 0) {
       if (!save([...entries, ...added.map((e) => ({ id: newId(), ...e }))])) {
         throw new Error("The browser could not save the entries.");
       }
       showAll();
     }
-    const lines = [`Added ${added.length}. Already saved: ${valid.length - added.length}. Rows with problems: ${problems.length}.`];
-    if (newCategories.length > 0) lines.push(`New categories: ${newCategories.join(", ")}.`);
-    lines.push(...problems.slice(0, 5));
-    if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
-    status.textContent = lines.join("\n");
+    status.textContent = importSummary(added.length, valid.length, problems, newCategories);
   } catch (error) {
     status.textContent = `Nothing was imported. ${error.message}`;
   }
+}
+
+function connectImport(buttonId, inputId, importFile) {
+  $(buttonId).addEventListener("click", () => $(inputId).click());
+  $(inputId).addEventListener("change", async (event) => {
+    const [file] = event.target.files;
+    if (file) await importFile(file);
+    event.target.value = ""; // lets the same file be chosen again
+  });
 }
 
 // ---------- Start ----------
@@ -601,12 +627,7 @@ $("filter-month").addEventListener("input", render);
 $("filter-kind").addEventListener("input", render);
 $("clear-filters").addEventListener("click", showAll);
 $("export").addEventListener("click", exportCsv);
-$("import").addEventListener("click", () => $("import-file").click());
-$("import-file").addEventListener("change", async (event) => {
-  const [file] = event.target.files;
-  if (file) await importCsv(file);
-  event.target.value = ""; // lets the same file be chosen again
-});
+connectImport("import", "import-file", importCsv);
 
 resetForm();
 render();

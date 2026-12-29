@@ -5,18 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f5f4">
   <title>Cash Flow Tracker</title>
-  <link rel="stylesheet" href="style.css">
+  <!-- Raise v in this file when a script or style changes, so browsers do not mix old and new files. -->
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <main>
     <header>
       <h1>Cash Flow Tracker</h1>
+      <nav aria-label="Pages">
+        <a href="#cash" id="tab-cash">Cash flow</a>
+        <a href="#assets" id="tab-assets">Assets</a>
+      </nav>
+    </header>
+
+    <div id="cash-view">
       <div class="header-actions">
         <button type="button" id="import" class="secondary">Import CSV</button>
         <button type="button" id="export" class="secondary">Export CSV</button>
         <input type="file" id="import-file" accept=".csv,text/csv" aria-label="CSV file to import" hidden>
       </div>
-    </header>
     <p id="import-status" role="status"></p>
 
     <section class="card">
@@ -130,7 +137,68 @@
       </div>
       <p id="empty" class="muted" hidden>No entries match these filters.</p>
     </section>
+    </div>
+
+    <div id="assets-view" hidden>
+      <div class="header-actions">
+        <button type="button" id="asset-import" class="secondary">Import assets</button>
+        <button type="button" id="asset-export" class="secondary">Export assets</button>
+        <input type="file" id="asset-import-file" accept=".csv,text/csv" aria-label="Assets CSV file to import" hidden>
+      </div>
+      <p id="asset-import-status" class="status" role="status"></p>
+
+      <section class="card">
+        <h2 id="asset-form-title">Add asset</h2>
+        <form id="asset-form">
+          <label>Asset type
+            <select id="asset-type" required></select>
+          </label>
+          <label>Name
+            <input type="text" id="asset-name" maxlength="60" placeholder="For example Gold chain" required>
+          </label>
+          <label>Current value (₹)
+            <input type="number" id="asset-current" inputmode="decimal" min="0" step="0.01" required>
+          </label>
+          <label id="asset-cost-label">Amount invested (₹)
+            <input type="number" id="asset-invested" inputmode="decimal" min="0" step="0.01" placeholder="Optional">
+          </label>
+          <label>Purchase or start date
+            <input type="date" id="asset-date">
+          </label>
+          <div id="asset-fields"></div>
+          <label class="wide">Note
+            <input type="text" id="asset-note" maxlength="100" placeholder="Optional">
+          </label>
+          <p id="asset-hint" class="muted" hidden>For the current value, enter the surrender value, or 0 for a term, health or car policy. The cover amount is not counted in your total.</p>
+          <div class="actions">
+            <button type="submit" id="asset-submit">Add asset</button>
+            <button type="button" id="asset-cancel" class="secondary" hidden>Cancel</button>
+          </div>
+        </form>
+        <p id="asset-error" class="error" role="alert"></p>
+      </section>
+
+      <section class="summary" aria-label="Assets summary">
+        <div class="card"><span>Total current value</span><strong id="asset-value"></strong></div>
+        <div class="card"><span>Amount invested</span><strong id="asset-cost"></strong></div>
+        <div class="card"><span>Gain or loss</span><strong id="asset-gain"></strong></div>
+        <div class="card"><span>Insurance cover</span><strong id="asset-cover"></strong></div>
+      </section>
+
+      <section class="card">
+        <h2>Value by type</h2>
+        <div id="asset-chart"></div>
+      </section>
+
+      <section class="card">
+        <h2>Your assets</h2>
+        <p class="muted">Gain or loss counts only assets with an amount invested. Assets do not change your cash flow.</p>
+        <ul id="asset-list"></ul>
+        <p id="asset-empty" class="muted" hidden>No assets yet.</p>
+      </section>
+    </div>
   </main>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
+  <script src="assets.js?v=2"></script>
 </body>
 </html>
