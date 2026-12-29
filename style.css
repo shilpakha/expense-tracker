@@ -108,6 +108,8 @@ td:first-child, td:last-child, .num { white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 p.muted { margin: 0 0 12px; }
+.total-row td { font-weight: 600; }
+select:disabled { opacity: 0.6; }
 .entries td:nth-child(4) { overflow-wrap: anywhere; }
 
 @media (max-width: 820px) {
@@ -145,14 +147,15 @@ p.muted { margin: 0 0 12px; }
   .entries td:nth-child(4):empty { display: none; }
   .entries td:nth-child(6) { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
 
-  .months thead { display: block; }
-  .months thead tr { display: block; padding: 0; border: 0; }
-  .months th { display: none; }
-  .months th.flow { display: block; width: auto; padding: 0; border: 0; }
-  .months td:first-child { font-weight: 600; }
-  .months td:first-child, .months td.flow { grid-column: 1 / -1; width: auto; }
-  .months td.muted { font-weight: 400; white-space: normal; }
-  .months tr { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
-  .months td.num { text-align: left; overflow-wrap: anywhere; white-space: normal; }
-  .months td.num::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--muted); }
+  .periods thead { display: block; }
+  .periods thead tr { display: block; padding: 0; border: 0; }
+  .periods th { display: none; }
+  .periods th.flow { display: block; width: auto; padding: 0; border: 0; }
+  .periods td:first-child { font-weight: 600; }
+  .periods td.flow:empty { display: none; }
+  .periods td:first-child, .periods td.flow { grid-column: 1 / -1; width: auto; }
+  .periods td.muted { font-weight: 400; white-space: normal; }
+  .periods tr { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  .periods td.num { text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .periods td.num::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--muted); }
 }

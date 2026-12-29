@@ -68,10 +68,13 @@
     </section>
 
     <section class="card filters">
-      <label>Month
-        <input type="month" id="filter-month">
+      <label>Financial year
+        <select id="filter-year"></select>
       </label>
-      <label>Show
+      <label>Month
+        <select id="filter-month"></select>
+      </label>
+      <label class="wide">Show
         <select id="filter-kind"></select>
       </label>
       <button type="button" id="clear-filters" class="secondary">Show all</button>
@@ -85,13 +88,13 @@
     </section>
 
     <section class="card">
-      <h2>Monthly cash flow</h2>
-      <p class="muted">Includes every entry. The filters above do not change this table.</p>
+      <h2 id="periods-title"></h2>
+      <p class="muted" id="periods-note"></p>
       <div class="table-wrap">
-        <table class="months">
+        <table class="periods">
           <thead>
             <tr>
-              <th>Month</th>
+              <th id="periods-head"></th>
               <th class="flow"><span class="key income">Income</span> <span class="key expense">Expenses</span></th>
               <th class="num">Income</th>
               <th class="num">Expenses</th>
@@ -99,7 +102,7 @@
               <th class="num">Closing balance</th>
             </tr>
           </thead>
-          <tbody id="months"></tbody>
+          <tbody id="periods"></tbody>
         </table>
       </div>
     </section>

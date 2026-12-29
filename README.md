@@ -8,10 +8,11 @@ A small web app for recording income and expenses, built with plain HTML, CSS an
 
 - Add, edit and delete income and expense entries
 - See income, expenses, net cash flow and your overall balance
-- Compare months, with a closing balance that carries forward
+- See each financial year (April to March) month by month, with the balance carried forward
+- Compare financial years side by side
 - See income and expenses by category
 - Add your own income and expense categories
-- Filter by month, type and category
+- Filter by financial year, month, type and category
 - Export the filtered list to CSV
 - Import a CSV to restore a backup or copy entries to another device
 - Works on desktop and mobile
@@ -24,6 +25,12 @@ Use the live app above, or download or clone the repository and open `index.html
 
 The balance is all income minus all expenses, starting from zero. To start from money you already have, add it as an income entry in the **Other** category. It will count as income in that month.
 
+## Financial years
+
+A financial year runs from April to March, so 2025-26 means April 2025 to March 2026. The app opens on the current financial year. Each year starts with the balance carried forward from earlier years. Choose **All years** to compare years.
+
+A year appears in the list once it has an entry. To start an earlier year, add an entry with a date in that year.
+
 ## Your own categories
 
 Open **Add or remove categories** under the entry form, choose a type and enter a name. You can remove a category you added once no entries use it.
@@ -34,7 +41,7 @@ Entries are saved in your browser's `localStorage`. They stay on your device, an
 
 ## Back up and restore
 
-1. Click **Show all**, then **Export CSV**. The export only includes the entries currently shown, and the app starts on the current month.
+1. Click **Show all**, then **Export CSV**. The export only includes the entries currently shown, and the app starts on the current financial year.
 2. To restore, or to copy entries to another device, click **Import CSV** and choose that file.
 
 Importing adds to your list and skips entries that are already saved. The file needs the columns `Date`, `Type`, `Category`, `Note` and `Amount`, with dates written like `2026-12-31` and a type of `Income` or `Expense`. Files without a `Type` column, such as exports from the earlier expense-only version, are imported as expenses.

@@ -73,6 +73,29 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+// The financial year runs from April to March and is identified by the year it starts in.
+function financialYear(date) {
+  const year = Number(date.slice(0, 4));
+  return Number(date.slice(5, 7)) >= 4 ? year : year - 1;
+}
+
+// 2025 becomes "2025-26".
+function yearLabel(year) {
+  return `${year}-${String((year + 1) % 100).padStart(2, "0")}`;
+}
+
+function monthLabel(month) {
+  return monthName.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+// The 12 months of a financial year as YYYY-MM, from April to March.
+function monthsOf(year) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const month = String(((i + 3) % 12) + 1).padStart(2, "0");
+    return `${i < 9 ? year : year + 1}-${month}`;
+  });
+}
+
 function newId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
@@ -110,12 +133,14 @@ function cleanName(text) {
 }
 
 function visibleEntries() {
+  const year = $("filter-year").value;
   const month = $("filter-month").value;
   // The value is "", "income", "expense", or a type and category such as "income:Salary".
   const [type, ...rest] = $("filter-kind").value.split(":");
   const category = rest.join(":"); // a category name may contain a colon
   return entries
-    .filter((e) => (!month || e.date.startsWith(month))
+    .filter((e) => (!year || financialYear(e.date) === Number(year))
+      && (!month || e.date.startsWith(month))
       && (!type || e.type === type)
       && (!category || e.category === category))
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -134,6 +159,7 @@ function element(tag, className, text) {
 function render() {
   fillCategories($("category").value);
   fillFilter();
+  fillPeriodFilters();
   renderCustomCategories();
   const list = visibleEntries();
   const { income, expense, net } = totals(list);
@@ -143,7 +169,7 @@ function render() {
   $("balance").textContent = money.format(totals(entries).net);
   $("empty").hidden = list.length > 0;
   $("export").disabled = list.length === 0;
-  renderMonths();
+  renderPeriods();
   renderChart("income", list);
   renderChart("expense", list);
   $("rows").replaceChildren(...list.map(renderRow));
@@ -176,47 +202,63 @@ function makeBar(type, value, largest) {
   return bar;
 }
 
-// One row per month with entries, newest first. The closing balance carries forward.
-function renderMonths() {
-  const byMonth = new Map();
-  for (const e of entries) {
-    const month = e.date.slice(0, 7);
-    byMonth.set(month, [...(byMonth.get(month) ?? []), e]);
-  }
+// For one financial year: a row per month, starting from the balance carried forward.
+// For all years: a row per financial year. Only periods with entries are listed.
+function renderPeriods() {
+  const year = $("filter-year").value === "" ? null : Number($("filter-year").value);
+  const list = year === null ? entries : entries.filter((e) => financialYear(e.date) === year);
+  const opening = year === null ? 0 : totals(entries.filter((e) => financialYear(e.date) < year)).net;
+  const keyOf = (e) => (year === null ? String(financialYear(e.date)) : e.date.slice(0, 7));
 
-  let balance = 0;
-  const months = [...byMonth.keys()].sort().map((month) => {
-    const result = totals(byMonth.get(month));
-    balance = Math.round((balance + result.net) * 100) / 100;
-    return { month, balance, ...result };
-  });
+  $("periods-head").textContent = year === null ? "Year" : "Month";
+  $("periods-title").textContent = year === null
+    ? "Cash flow by financial year"
+    : `Cash flow for ${yearLabel(year)}`;
+  $("periods-note").textContent = year === null
+    ? "Each year runs from April to March. The Show filter does not change this table."
+    : `April ${year} to March ${year + 1}. Opening balance: ${money.format(opening)}. The Month and Show filters do not change this table.`;
 
-  if (months.length === 0) {
-    const cell = element("td", "muted", "Add an entry to see your monthly cash flow.");
+  if (list.length === 0) {
+    const cell = element("td", "muted", year === null ? "Add an entry to see your cash flow." : "No entries in this financial year.");
     cell.colSpan = 6;
     const row = element("tr");
     row.append(cell);
-    $("months").replaceChildren(row);
+    $("periods").replaceChildren(row);
     return;
   }
 
-  const largest = Math.max(...months.flatMap((m) => [m.income, m.expense]));
-  $("months").replaceChildren(...months.reverse().map((m) => {
-    const row = element("tr");
-    const flow = element("td", "flow");
-    flow.append(makeBar("income", m.income, largest), makeBar("expense", m.expense, largest));
-    row.append(
-      element("td", "", monthName.format(new Date(`${m.month}-01T00:00:00Z`))),
-      flow,
-      ...[["Income", m.income], ["Expenses", m.expense], ["Net", m.net], ["Closing balance", m.balance]]
-        .map(([label, value]) => {
-          const cell = element("td", "num", money.format(value));
-          cell.dataset.label = label; // shown on phones, where the column headings are hidden
-          return cell;
-        })
-    );
-    return row;
-  }));
+  const groups = new Map();
+  for (const e of list) groups.set(keyOf(e), [...(groups.get(keyOf(e)) ?? []), e]);
+
+  let balance = opening;
+  const periods = [...groups.keys()].sort().map((key) => {
+    const result = totals(groups.get(key));
+    balance = Math.round((balance + result.net) * 100) / 100;
+    return { label: year === null ? yearLabel(Number(key)) : monthLabel(key), balance, ...result };
+  });
+
+  const largest = Math.max(...periods.flatMap((p) => [p.income, p.expense]));
+  const total = periodRow({ label: "Total", balance, ...totals(list) });
+  total.className = "total-row";
+  $("periods").replaceChildren(...periods.map((p) => periodRow(p, largest)), total);
+}
+
+// Draws bars only when given the largest value to scale them against.
+function periodRow({ label, income, expense, net, balance }, largest) {
+  const row = element("tr");
+  const flow = element("td", "flow");
+  if (largest) flow.append(makeBar("income", income, largest), makeBar("expense", expense, largest));
+  row.append(
+    element("td", "", label),
+    flow,
+    ...[["Income", income], ["Expenses", expense], ["Net", net], ["Closing balance", balance]]
+      .map(([name, value]) => {
+        const cell = element("td", "num", money.format(value));
+        cell.dataset.label = name; // shown on phones, where the column headings are hidden
+        return cell;
+      })
+  );
+  return row;
 }
 
 function renderChart(type, list) {
@@ -243,6 +285,7 @@ function renderChart(type, list) {
 // ---------- Actions ----------
 
 function showAll() {
+  $("filter-year").value = "";
   $("filter-month").value = "";
   $("filter-kind").value = "";
   render();
@@ -256,21 +299,46 @@ function fillCategories(selected) {
 }
 
 function fillFilter() {
-  const filter = $("filter-kind");
-  const selected = filter.value;
-  filter.replaceChildren(
-    new Option("All entries", ""),
-    new Option("All income", "income"),
-    new Option("All expenses", "expense")
-  );
-  for (const type of Object.keys(CATEGORIES)) {
+  const groups = Object.keys(CATEGORIES).map((type) => {
     const group = element("optgroup");
     group.label = `${TYPE_NAMES[type]} categories`;
     group.append(...categoryNames(type).map((name) => new Option(name, `${type}:${name}`)));
-    filter.append(group);
-  }
-  filter.value = selected;
-  if (filter.selectedIndex === -1) filter.value = ""; // the category no longer exists
+    return group;
+  });
+  refill($("filter-kind"), [
+    new Option("All entries", ""),
+    new Option("All income", "income"),
+    new Option("All expenses", "expense"),
+    ...groups,
+  ]);
+}
+
+// Lists the current financial year and every year that has entries, newest first.
+function fillPeriodFilters() {
+  const years = new Set([financialYear(today()), ...entries.map((e) => financialYear(e.date))]);
+  const labels = [...years].sort((a, b) => b - a).map((y) => new Option(yearLabel(y), y));
+  refill($("filter-year"), [new Option("All years", ""), ...labels]);
+
+  const year = $("filter-year").value;
+  const months = year ? monthsOf(Number(year)).map((m) => new Option(monthLabel(m), m)) : [];
+  refill($("filter-month"), [new Option("All months", ""), ...months]);
+  $("filter-month").disabled = !year;
+}
+
+// Replaces the options, keeping the selection if it still exists. Otherwise shows everything.
+function refill(select, options) {
+  const selected = select.value;
+  select.replaceChildren(...options);
+  select.value = selected;
+  if (select.selectedIndex === -1) select.value = "";
+}
+
+// Makes sure an entry that was just saved is not hidden by the year or month filter.
+function showPeriodOf(date) {
+  const year = String(financialYear(date));
+  fillPeriodFilters();
+  if ($("filter-year").value && $("filter-year").value !== year) $("filter-year").value = year;
+  if (!date.startsWith($("filter-month").value)) $("filter-month").value = "";
 }
 
 function renderCustomCategories() {
@@ -370,6 +438,7 @@ function submitEntry(event) {
     : [...entries, entry];
   if (!save(next)) return;
   resetForm();
+  showPeriodOf(entry.date);
   render();
 }
 
@@ -391,7 +460,9 @@ function exportCsv() {
   const blob = new Blob(["\uFEFF" + toCsv(visibleEntries())], { type: "text/csv;charset=utf-8" });
   const link = element("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `cashflow-${$("filter-month").value || "all"}.csv`;
+  const year = $("filter-year").value;
+  const period = $("filter-month").value || (year ? `FY${yearLabel(Number(year))}` : "all");
+  link.download = `cashflow-${period}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -518,12 +589,14 @@ async function importCsv(file) {
 
 // ---------- Start ----------
 
-$("filter-month").value = today().slice(0, 7);
+fillPeriodFilters();
+$("filter-year").value = financialYear(today()); // start on the current financial year
 
 $("entry-form").addEventListener("submit", submitEntry);
 $("type").addEventListener("change", () => fillCategories());
 $("category-form").addEventListener("submit", addCategory);
 $("cancel").addEventListener("click", resetForm);
+$("filter-year").addEventListener("input", render);
 $("filter-month").addEventListener("input", render);
 $("filter-kind").addEventListener("input", render);
 $("clear-filters").addEventListener("click", showAll);
