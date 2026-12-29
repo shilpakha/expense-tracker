@@ -10,8 +10,13 @@
   <main>
     <header>
       <h1>Expense Tracker</h1>
-      <button type="button" id="export" class="secondary">Export CSV</button>
+      <div class="header-actions">
+        <button type="button" id="import" class="secondary">Import CSV</button>
+        <button type="button" id="export" class="secondary">Export CSV</button>
+        <input type="file" id="import-file" accept=".csv,text/csv" aria-label="CSV file to import" hidden>
+      </div>
     </header>
+    <p id="import-status" role="status"></p>
 
     <section class="card">
       <h2 id="form-title">Add expense</h2>

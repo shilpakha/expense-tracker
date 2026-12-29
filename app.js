@@ -40,6 +40,10 @@ function today() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+function newId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 function showError(message) {
   $("error").textContent = message;
   $("error").hidden = !message;
@@ -120,6 +124,12 @@ function renderChart(list) {
 
 // ---------- Actions ----------
 
+function showAll() {
+  $("filter-month").value = "";
+  $("filter-category").value = "";
+  render();
+}
+
 function resetForm() {
   editingId = null;
   $("expense-form").reset();
@@ -151,7 +161,7 @@ function deleteExpense(expense) {
 function submitExpense(event) {
   event.preventDefault();
   const entry = {
-    id: editingId ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    id: editingId ?? newId(),
     amount: Number($("amount").value),
     category: $("category").value,
     date: $("date").value,
@@ -188,6 +198,105 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
+// ---------- CSV import ----------
+
+// Splits CSV text into rows of cells, allowing commas, quotes and line breaks inside quotes.
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let quoted = false;
+  const endCell = () => { row.push(cell); cell = ""; };
+  const endRow = () => { endCell(); rows.push(row); row = []; };
+
+  text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (text[i + 1] === '"') { cell += '"'; i++; }
+      else quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === ",") endCell();
+    else if (char === "\n") endRow();
+    else cell += char;
+  }
+  if (quoted) throw new Error("The file has an unclosed quote, so it may be incomplete.");
+  if (cell || row.length) endRow();
+  return rows;
+}
+
+function isRealDate(text) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
+// Turns CSV text into valid entries, plus a message for each row that cannot be used.
+function readExpenses(text) {
+  const [header = [], ...rows] = parseCsv(text);
+  const names = header.map((name) => name.trim().toLowerCase());
+  const [date, category, note, amount] = ["date", "category", "note", "amount"].map((n) => names.indexOf(n));
+  if ([date, category, note, amount].includes(-1)) {
+    throw new Error("The first row must have the columns Date, Category, Note and Amount.");
+  }
+
+  const entries = [];
+  const problems = [];
+  rows.forEach((row, index) => {
+    if (row.every((value) => !value.trim())) return;
+    const get = (column) => (row[column] ?? "").trim();
+    const entry = {
+      date: get(date),
+      category: CATEGORIES.find((c) => c.toLowerCase() === get(category).toLowerCase()),
+      // Undo the apostrophe that toCsv adds before formula characters.
+      note: get(note).replace(/^'(?=[=+\-@])/, "").slice(0, 100),
+      amount: Math.round(Number(get(amount)) * 100) / 100,
+    };
+    let problem = "";
+    if (!isRealDate(entry.date)) problem = "date must look like 2026-12-31";
+    else if (!entry.category) problem = `unknown category "${get(category)}"`;
+    else if (!(entry.amount > 0 && Number.isFinite(entry.amount))) problem = "amount must be a number above 0";
+    if (problem) problems.push(`Row ${index + 2}: ${problem}`);
+    else entries.push(entry);
+  });
+  return { entries, problems };
+}
+
+// Skips entries already saved. Counting matches keeps genuine repeats,
+// such as two identical bus fares on one day.
+function withoutDuplicates(entries) {
+  const key = (e) => JSON.stringify([e.date, e.category, e.note, e.amount]);
+  const saved = new Map();
+  for (const e of expenses) saved.set(key(e), (saved.get(key(e)) ?? 0) + 1);
+  return entries.filter((e) => {
+    const left = saved.get(key(e)) ?? 0;
+    if (left > 0) saved.set(key(e), left - 1);
+    return left === 0;
+  });
+}
+
+async function importCsv(file) {
+  const status = $("import-status");
+  status.textContent = "";
+  try {
+    const { entries, problems } = readExpenses(await file.text());
+    const added = withoutDuplicates(entries);
+    if (added.length > 0) {
+      if (!save([...expenses, ...added.map((e) => ({ id: newId(), ...e }))])) {
+        throw new Error("The browser could not save the expenses.");
+      }
+      showAll();
+    }
+    const lines = [`Added ${added.length}. Already saved: ${entries.length - added.length}. Rows with problems: ${problems.length}.`];
+    lines.push(...problems.slice(0, 5));
+    if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
+    status.textContent = lines.join("\n");
+  } catch (error) {
+    status.textContent = `Nothing was imported. ${error.message}`;
+  }
+}
+
 // ---------- Start ----------
 
 $("category").append(...CATEGORIES.map((c) => new Option(c, c)));
@@ -198,12 +307,14 @@ $("expense-form").addEventListener("submit", submitExpense);
 $("cancel").addEventListener("click", resetForm);
 $("filter-month").addEventListener("input", render);
 $("filter-category").addEventListener("input", render);
-$("clear-filters").addEventListener("click", () => {
-  $("filter-month").value = "";
-  $("filter-category").value = "";
-  render();
-});
+$("clear-filters").addEventListener("click", showAll);
 $("export").addEventListener("click", exportCsv);
+$("import").addEventListener("click", () => $("import-file").click());
+$("import-file").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
+  if (file) await importCsv(file);
+  event.target.value = ""; // lets the same file be chosen again
+});
 
 resetForm();
 render();
