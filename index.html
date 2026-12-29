@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f5f4">
   <title>Cash Flow Tracker</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -23,12 +24,12 @@
       <form id="entry-form">
         <label>Type
           <select id="type" required>
-            <option value="expense">Expense (money out)</option>
-            <option value="income">Income (money in)</option>
+            <option value="expense">Expense</option>
+            <option value="income">Income</option>
           </select>
         </label>
         <label>Amount (₹)
-          <input type="number" id="amount" min="0.01" step="0.01" required>
+          <input type="number" id="amount" inputmode="decimal" min="0.01" step="0.01" required>
         </label>
         <label>Category
           <select id="category" required></select>
@@ -36,7 +37,7 @@
         <label>Date
           <input type="date" id="date" required>
         </label>
-        <label>Note
+        <label class="wide">Note
           <input type="text" id="note" maxlength="100" placeholder="Optional">
         </label>
         <div class="actions">
@@ -87,7 +88,7 @@
       <h2>Monthly cash flow</h2>
       <p class="muted">Includes every entry. The filters above do not change this table.</p>
       <div class="table-wrap">
-        <table>
+        <table class="months">
           <thead>
             <tr>
               <th>Month</th>
@@ -117,7 +118,7 @@
     <section class="card">
       <h2>Entries</h2>
       <div class="table-wrap">
-        <table>
+        <table class="entries">
           <thead>
             <tr><th>Date</th><th>Type</th><th>Category</th><th>Note</th><th class="num">Amount</th><th>Actions</th></tr>
           </thead>

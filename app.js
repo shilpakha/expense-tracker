@@ -208,7 +208,12 @@ function renderMonths() {
     row.append(
       element("td", "", monthName.format(new Date(`${m.month}-01T00:00:00Z`))),
       flow,
-      ...[m.income, m.expense, m.net, m.balance].map((value) => element("td", "num", money.format(value)))
+      ...[["Income", m.income], ["Expenses", m.expense], ["Net", m.net], ["Closing balance", m.balance]]
+        .map(([label, value]) => {
+          const cell = element("td", "num", money.format(value));
+          cell.dataset.label = label; // shown on phones, where the column headings are hidden
+          return cell;
+        })
     );
     return row;
   }));
@@ -254,7 +259,7 @@ function fillFilter() {
   const filter = $("filter-kind");
   const selected = filter.value;
   filter.replaceChildren(
-    new Option("Income and expenses", ""),
+    new Option("All entries", ""),
     new Option("All income", "income"),
     new Option("All expenses", "expense")
   );
