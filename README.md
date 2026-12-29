@@ -2,6 +2,8 @@
 
 A small web app for recording daily expenses, built with plain HTML, CSS and JavaScript. It has no dependencies, build step or login.
 
+**Live app:** https://shilpakha.github.io/expense-tracker/
+
 ## Features
 
 - Add, edit and delete expenses
@@ -12,7 +14,7 @@ A small web app for recording daily expenses, built with plain HTML, CSS and Jav
 
 ## Run it
 
-Download or clone the repository, then open `index.html` in your browser.
+Use the live app above, or download or clone the repository and open `index.html` in your browser.
 
 ## Where your data is stored
 
