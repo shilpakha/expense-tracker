@@ -45,6 +45,25 @@
         </div>
       </form>
       <p id="error" role="alert" hidden></p>
+      <details id="category-manager">
+        <summary>Add or remove categories</summary>
+        <form id="category-form">
+          <label>Category type
+            <select id="category-type">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </label>
+          <label>New category name
+            <input type="text" id="category-name" maxlength="30" required>
+          </label>
+          <div class="actions">
+            <button type="submit" class="secondary">Add category</button>
+          </div>
+        </form>
+        <p id="category-status" role="status"></p>
+        <ul id="custom-categories"></ul>
+      </details>
     </section>
 
     <section class="card filters">

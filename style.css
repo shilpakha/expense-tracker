@@ -69,6 +69,14 @@ button:hover { filter: brightness(0.92); }
 .actions { grid-column: 1 / -1; display: flex; gap: 8px; }
 #error { margin: 12px 0 0; color: var(--danger); }
 
+details { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+summary { color: var(--accent); cursor: pointer; }
+details form { margin-top: 12px; }
+#category-status { margin: 12px 0 0; }
+#category-status:empty { display: none; }
+#custom-categories { margin: 12px 0 0; padding: 0; list-style: none; }
+#custom-categories li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; overflow-wrap: anywhere; }
+
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 16px; }
@@ -78,6 +86,7 @@ button:hover { filter: brightness(0.92); }
 
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 16px; }
 .bar-row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 12px; margin: 8px 0; }
+.bar-row > :first-child { overflow-wrap: anywhere; }
 .track { height: 16px; }
 .bar { height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
 .bar.income, .key.income::before { background: var(--income); }

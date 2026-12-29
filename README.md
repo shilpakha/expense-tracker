@@ -10,6 +10,7 @@ A small web app for recording income and expenses, built with plain HTML, CSS an
 - See income, expenses, net cash flow and your overall balance
 - Compare months, with a closing balance that carries forward
 - See income and expenses by category
+- Add your own income and expense categories
 - Filter by month, type and category
 - Export the filtered list to CSV
 - Import a CSV to restore a backup or copy entries to another device
@@ -23,6 +24,10 @@ Use the live app above, or download or clone the repository and open `index.html
 
 The balance is all income minus all expenses, starting from zero. To start from money you already have, add it as an income entry in the **Other** category. It will count as income in that month.
 
+## Your own categories
+
+Open **Add or remove categories** under the entry form, choose a type and enter a name. You can remove a category you added once no entries use it.
+
 ## Where your data is stored
 
 Entries are saved in your browser's `localStorage`. They stay on your device, and clearing your browser data deletes them.
@@ -34,8 +39,10 @@ Entries are saved in your browser's `localStorage`. They stay on your device, an
 
 Importing adds to your list and skips entries that are already saved. The file needs the columns `Date`, `Type`, `Category`, `Note` and `Amount`, with dates written like `2026-12-31` and a type of `Income` or `Expense`. Files without a `Type` column, such as exports from the earlier expense-only version, are imported as expenses.
 
+Categories in the file that you don't have yet are added automatically. Categories you added but haven't used in any entry are not part of the export.
+
 Spreadsheet apps can change the date format when they save a CSV, so keep the original file as your backup.
 
 ## Customise
 
-At the top of `app.js`, change `CATEGORIES` to use your own categories, or `money` to use another currency. The `₹` in the amount label is in `index.html`.
+At the top of `app.js`, change `CATEGORIES` to edit the built-in categories, or `money` to use another currency. The `₹` in the amount label is in `index.html`.

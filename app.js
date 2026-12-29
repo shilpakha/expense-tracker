@@ -1,5 +1,8 @@
 // Keeps its original name so entries saved by the earlier expense tracker still load.
 const STORAGE_KEY = "expense-tracker";
+const CATEGORY_KEY = "expense-tracker-categories";
+const MAX_CATEGORY_LENGTH = 30;
+// Built-in categories. People can add their own in the app.
 const CATEGORIES = {
   income: ["Salary", "Business", "Freelance", "Interest", "Rent received", "Gifts", "Refunds", "Other"],
   expense: ["Food", "Transport", "Housing", "Bills", "Shopping", "Health", "Fun", "Other"],
@@ -11,6 +14,7 @@ const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR
 const monthName = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
 let entries = load();
+let customCategories = loadCustomCategories();
 let editingId = null;
 
 // ---------- Storage ----------
@@ -23,6 +27,28 @@ function load() {
   } catch {
     return [];
   }
+}
+
+function loadCustomCategories() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(CATEGORY_KEY));
+  } catch {
+    // Unreadable data is treated as no custom categories.
+  }
+  const names = (type) => (Array.isArray(saved?.[type]) ? saved[type] : []);
+  return { income: names("income"), expense: names("expense") };
+}
+
+function saveCustomCategories(next) {
+  try {
+    localStorage.setItem(CATEGORY_KEY, JSON.stringify(next));
+  } catch {
+    $("category-status").textContent = "Could not save. Your browser's storage is full or blocked.";
+    return false;
+  }
+  customCategories = next;
+  return true;
 }
 
 // Returns false if the browser refuses to store data (for example, storage is full).
@@ -67,10 +93,27 @@ function totals(list) {
   return { income, expense, net: Math.round((income - expense) * 100) / 100 };
 }
 
+// Built-in, added and imported categories, with "Other" last.
+function categoryNames(type) {
+  const used = entries.filter((e) => e.type === type).map((e) => e.category);
+  const names = new Set([...CATEGORIES[type], ...customCategories[type], ...used]);
+  names.delete("Other");
+  return [...names, "Other"];
+}
+
+function findCategory(names, name) {
+  return names.find((n) => n.toLowerCase() === name.toLowerCase());
+}
+
+function cleanName(text) {
+  return text.trim().replace(/\s+/g, " ");
+}
+
 function visibleEntries() {
   const month = $("filter-month").value;
   // The value is "", "income", "expense", or a type and category such as "income:Salary".
-  const [type, category] = $("filter-kind").value.split(":");
+  const [type, ...rest] = $("filter-kind").value.split(":");
+  const category = rest.join(":"); // a category name may contain a colon
   return entries
     .filter((e) => (!month || e.date.startsWith(month))
       && (!type || e.type === type)
@@ -89,6 +132,9 @@ function element(tag, className, text) {
 // ---------- Rendering ----------
 
 function render() {
+  fillCategories($("category").value);
+  fillFilter();
+  renderCustomCategories();
   const list = visibleEntries();
   const { income, expense, net } = totals(list);
   $("income").textContent = money.format(income);
@@ -169,7 +215,7 @@ function renderMonths() {
 }
 
 function renderChart(type, list) {
-  const rows = CATEGORIES[type]
+  const rows = categoryNames(type)
     .map((name) => ({ name, total: sum(list.filter((e) => e.type === type && e.category === name)) }))
     .filter((c) => c.total > 0)
     .sort((a, b) => b.total - a.total);
@@ -197,8 +243,79 @@ function showAll() {
   render();
 }
 
-function fillCategories() {
-  $("category").replaceChildren(...CATEGORIES[$("type").value].map((c) => new Option(c, c)));
+// Rebuilds the category list, keeping the given category selected if it is available.
+function fillCategories(selected) {
+  const names = categoryNames($("type").value);
+  $("category").replaceChildren(...names.map((c) => new Option(c, c)));
+  $("category").value = names.includes(selected) ? selected : names[0];
+}
+
+function fillFilter() {
+  const filter = $("filter-kind");
+  const selected = filter.value;
+  filter.replaceChildren(
+    new Option("Income and expenses", ""),
+    new Option("All income", "income"),
+    new Option("All expenses", "expense")
+  );
+  for (const type of Object.keys(CATEGORIES)) {
+    const group = element("optgroup");
+    group.label = `${TYPE_NAMES[type]} categories`;
+    group.append(...categoryNames(type).map((name) => new Option(name, `${type}:${name}`)));
+    filter.append(group);
+  }
+  filter.value = selected;
+  if (filter.selectedIndex === -1) filter.value = ""; // the category no longer exists
+}
+
+function renderCustomCategories() {
+  const items = Object.keys(CATEGORIES).flatMap((type) => customCategories[type].map((name) => {
+    const item = element("li");
+    item.append(element("span", "", `${name} (${type})`));
+    if (entries.some((e) => e.type === type && e.category === name)) {
+      item.append(element("span", "muted", "In use"));
+    } else {
+      const remove = element("button", "link danger", "Remove");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${name}`);
+      remove.addEventListener("click", () => removeCategory(type, name));
+      item.append(remove);
+    }
+    return item;
+  }));
+  $("custom-categories").replaceChildren(...items);
+}
+
+function addCategory(event) {
+  event.preventDefault();
+  const type = $("category-type").value;
+  const name = cleanName($("category-name").value);
+  const status = $("category-status");
+  if (!name) {
+    status.textContent = "Enter a category name.";
+    return;
+  }
+  const existing = findCategory(categoryNames(type), name);
+  if (existing) {
+    status.textContent = `"${existing}" is already in your ${type} categories.`;
+    return;
+  }
+  if (!saveCustomCategories({ ...customCategories, [type]: [...customCategories[type], name] })) return;
+  $("category-name").value = "";
+  render();
+  // Select the new category, unless an entry is being edited.
+  if (!editingId) {
+    $("type").value = type;
+    fillCategories(name);
+  }
+  status.textContent = `Added "${name}" to your ${type} categories.`;
+}
+
+function removeCategory(type, name) {
+  const next = { ...customCategories, [type]: customCategories[type].filter((n) => n !== name) };
+  if (!saveCustomCategories(next)) return;
+  render();
+  $("category-status").textContent = `Removed "${name}".`;
 }
 
 function resetForm() {
@@ -216,9 +333,8 @@ function resetForm() {
 function startEdit(entry) {
   editingId = entry.id;
   $("type").value = entry.type;
-  fillCategories();
+  fillCategories(entry.category);
   $("amount").value = entry.amount;
-  $("category").value = entry.category;
   $("date").value = entry.date;
   $("note").value = entry.note;
   $("form-title").textContent = "Edit entry";
@@ -321,29 +437,43 @@ function readEntries(text) {
 
   const valid = [];
   const problems = [];
+  // Grows as new categories are found, so "Pets" and "pets" in one file become one category.
+  const knownNames = { income: categoryNames("income"), expense: categoryNames("expense") };
+  const newCategories = [];
   rows.forEach((row, index) => {
     if (row.every((value) => !value.trim())) return;
     const get = (column) => (row[column] ?? "").trim();
     // Files from the earlier expense tracker have no Type column.
     const kind = type === -1 ? "expense" : get(type).toLowerCase();
-    const known = Object.hasOwn(CATEGORIES, kind) ? CATEGORIES[kind] : null;
+    const known = Object.hasOwn(knownNames, kind) ? knownNames[kind] : null;
+    // Undo the apostrophe that toCsv adds before formula characters.
+    const plain = (column) => get(column).replace(/^'(?=[=+\-@])/, "");
+    const name = cleanName(plain(category));
+    const existing = known && findCategory(known, name);
     const entry = {
       date: get(date),
       type: kind,
-      category: known?.find((c) => c.toLowerCase() === get(category).toLowerCase()),
-      // Undo the apostrophe that toCsv adds before formula characters.
-      note: get(note).replace(/^'(?=[=+\-@])/, "").slice(0, 100),
+      category: existing ?? name,
+      note: plain(note).slice(0, 100),
       amount: Math.round(Number(get(amount)) * 100) / 100,
     };
     let problem = "";
     if (!isRealDate(entry.date)) problem = "date must look like 2026-12-31";
     else if (!known) problem = "type must be Income or Expense";
-    else if (!entry.category) problem = `unknown ${kind} category "${get(category)}"`;
+    else if (!name) problem = "category is missing";
+    else if (name.length > MAX_CATEGORY_LENGTH) problem = `category is longer than ${MAX_CATEGORY_LENGTH} characters`;
     else if (!(entry.amount > 0 && Number.isFinite(entry.amount))) problem = "amount must be a number above 0";
-    if (problem) problems.push(`Row ${index + 2}: ${problem}`);
-    else valid.push(entry);
+    if (problem) {
+      problems.push(`Row ${index + 2}: ${problem}`);
+      return;
+    }
+    if (!existing) {
+      known.push(name);
+      newCategories.push(name);
+    }
+    valid.push(entry);
   });
-  return { valid, problems };
+  return { valid, problems, newCategories };
 }
 
 // Skips entries already saved. Counting matches keeps genuine repeats,
@@ -363,7 +493,7 @@ async function importCsv(file) {
   const status = $("import-status");
   status.textContent = "";
   try {
-    const { valid, problems } = readEntries(await file.text());
+    const { valid, problems, newCategories } = readEntries(await file.text());
     const added = withoutDuplicates(valid);
     if (added.length > 0) {
       if (!save([...entries, ...added.map((e) => ({ id: newId(), ...e }))])) {
@@ -372,6 +502,7 @@ async function importCsv(file) {
       showAll();
     }
     const lines = [`Added ${added.length}. Already saved: ${valid.length - added.length}. Rows with problems: ${problems.length}.`];
+    if (newCategories.length > 0) lines.push(`New categories: ${newCategories.join(", ")}.`);
     lines.push(...problems.slice(0, 5));
     if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
     status.textContent = lines.join("\n");
@@ -382,21 +513,11 @@ async function importCsv(file) {
 
 // ---------- Start ----------
 
-$("filter-kind").append(
-  new Option("Income and expenses", ""),
-  new Option("All income", "income"),
-  new Option("All expenses", "expense")
-);
-for (const [type, names] of Object.entries(CATEGORIES)) {
-  const group = element("optgroup");
-  group.label = `${TYPE_NAMES[type]} categories`;
-  group.append(...names.map((name) => new Option(name, `${type}:${name}`)));
-  $("filter-kind").append(group);
-}
 $("filter-month").value = today().slice(0, 7);
 
 $("entry-form").addEventListener("submit", submitEntry);
-$("type").addEventListener("change", fillCategories);
+$("type").addEventListener("change", () => fillCategories());
+$("category-form").addEventListener("submit", addCategory);
 $("cancel").addEventListener("click", resetForm);
 $("filter-month").addEventListener("input", render);
 $("filter-kind").addEventListener("input", render);
