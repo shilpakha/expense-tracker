@@ -6,6 +6,8 @@
   --line: #d9e0dd;
   --accent: #17694f;
   --danger: #b3261e;
+  --income: #2a78d6;
+  --expense: #eb6834;
 }
 
 * { box-sizing: border-box; }
@@ -68,20 +70,31 @@ button:hover { filter: brightness(0.92); }
 #error { margin: 12px 0 0; color: var(--danger); }
 
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
-.total { margin-left: auto; text-align: right; }
-.total span { display: block; font-size: 0.875rem; color: var(--muted); }
-.total strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 
-.bar-row { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 12px; margin: 8px 0; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.summary .card { margin: 0; }
+.summary span { display: block; font-size: 0.875rem; color: var(--muted); }
+.summary strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 16px; }
+.bar-row { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 12px; margin: 8px 0; }
 .track { height: 16px; }
-.bar { height: 100%; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+.bar { height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.bar.income, .key.income::before { background: var(--income); }
+.bar.expense, .key.expense::before { background: var(--expense); }
+.flow { width: 30%; min-width: 150px; }
+.flow .bar { height: 8px; }
+.flow .bar + .bar { margin-top: 2px; }
+.key { white-space: nowrap; margin-right: 8px; }
+.key::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 2px; }
 .bar-value { font-variant-numeric: tabular-nums; }
 
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
 th { font-size: 0.875rem; color: var(--muted); }
-td { overflow-wrap: anywhere; }
+td { overflow-wrap: break-word; }
 td:first-child, td:last-child, .num { white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
+p.muted { margin: 0 0 12px; }

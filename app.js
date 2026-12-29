@@ -1,10 +1,16 @@
+// Keeps its original name so entries saved by the earlier expense tracker still load.
 const STORAGE_KEY = "expense-tracker";
-const CATEGORIES = ["Food", "Transport", "Housing", "Bills", "Shopping", "Health", "Fun", "Other"];
+const CATEGORIES = {
+  income: ["Salary", "Business", "Freelance", "Interest", "Rent received", "Gifts", "Refunds", "Other"],
+  expense: ["Food", "Transport", "Housing", "Bills", "Shopping", "Health", "Fun", "Other"],
+};
+const TYPE_NAMES = { income: "Income", expense: "Expense" };
 
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const monthName = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
-let expenses = load();
+let entries = load();
 let editingId = null;
 
 // ---------- Storage ----------
@@ -12,7 +18,8 @@ let editingId = null;
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return Array.isArray(saved) ? saved : [];
+    // Entries saved before income was added have no type, and all of them are expenses.
+    return Array.isArray(saved) ? saved.map((e) => ({ type: "expense", ...e })) : [];
   } catch {
     return [];
   }
@@ -26,7 +33,7 @@ function save(next) {
     showError("Could not save. Your browser's storage is full or blocked.");
     return false;
   }
-  expenses = next;
+  entries = next;
   showError("");
   return true;
 }
@@ -54,11 +61,20 @@ function sum(list) {
   return list.reduce((total, e) => total + Math.round(e.amount * 100), 0) / 100;
 }
 
-function visibleExpenses() {
+function totals(list) {
+  const income = sum(list.filter((e) => e.type === "income"));
+  const expense = sum(list.filter((e) => e.type === "expense"));
+  return { income, expense, net: Math.round((income - expense) * 100) / 100 };
+}
+
+function visibleEntries() {
   const month = $("filter-month").value;
-  const category = $("filter-category").value;
-  return expenses
-    .filter((e) => (!month || e.date.startsWith(month)) && (!category || e.category === category))
+  // The value is "", "income", "expense", or a type and category such as "income:Salary".
+  const [type, category] = $("filter-kind").value.split(":");
+  return entries
+    .filter((e) => (!month || e.date.startsWith(month))
+      && (!type || e.type === type)
+      && (!category || e.category === category))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
@@ -73,50 +89,101 @@ function element(tag, className, text) {
 // ---------- Rendering ----------
 
 function render() {
-  const list = visibleExpenses();
-  $("total").textContent = money.format(sum(list));
+  const list = visibleEntries();
+  const { income, expense, net } = totals(list);
+  $("income").textContent = money.format(income);
+  $("expenses").textContent = money.format(expense);
+  $("net").textContent = money.format(net);
+  $("balance").textContent = money.format(totals(entries).net);
   $("empty").hidden = list.length > 0;
   $("export").disabled = list.length === 0;
-  renderChart(list);
+  renderMonths();
+  renderChart("income", list);
+  renderChart("expense", list);
   $("rows").replaceChildren(...list.map(renderRow));
 }
 
-function renderRow(expense) {
+function renderRow(entry) {
   const row = element("tr");
   const actions = element("td");
   const edit = element("button", "link", "Edit");
   const remove = element("button", "link danger", "Delete");
   edit.type = remove.type = "button";
-  edit.addEventListener("click", () => startEdit(expense));
-  remove.addEventListener("click", () => deleteExpense(expense));
+  edit.addEventListener("click", () => startEdit(entry));
+  remove.addEventListener("click", () => deleteEntry(entry));
   actions.append(edit, remove);
   row.append(
-    element("td", "", expense.date),
-    element("td", "", expense.category),
-    element("td", "", expense.note),
-    element("td", "num", money.format(expense.amount)),
+    element("td", "", entry.date),
+    element("td", "", TYPE_NAMES[entry.type]),
+    element("td", "", entry.category),
+    element("td", "", entry.note),
+    element("td", "num", (entry.type === "income" ? "+" : "-") + money.format(entry.amount)),
     actions
   );
   return row;
 }
 
-function renderChart(list) {
-  const totals = CATEGORIES
-    .map((name) => ({ name, total: sum(list.filter((e) => e.category === name)) }))
-    .filter((c) => c.total > 0)
-    .sort((a, b) => b.total - a.total);
+function makeBar(type, value, largest) {
+  const bar = element("div", `bar ${type}`);
+  bar.style.width = `${(value / largest) * 100}%`;
+  bar.hidden = value === 0;
+  return bar;
+}
 
-  if (totals.length === 0) {
-    $("chart").replaceChildren(element("p", "muted", "Add an expense to see the chart."));
+// One row per month with entries, newest first. The closing balance carries forward.
+function renderMonths() {
+  const byMonth = new Map();
+  for (const e of entries) {
+    const month = e.date.slice(0, 7);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), e]);
+  }
+
+  let balance = 0;
+  const months = [...byMonth.keys()].sort().map((month) => {
+    const result = totals(byMonth.get(month));
+    balance = Math.round((balance + result.net) * 100) / 100;
+    return { month, balance, ...result };
+  });
+
+  if (months.length === 0) {
+    const cell = element("td", "muted", "Add an entry to see your monthly cash flow.");
+    cell.colSpan = 6;
+    const row = element("tr");
+    row.append(cell);
+    $("months").replaceChildren(row);
     return;
   }
 
-  $("chart").replaceChildren(...totals.map(({ name, total }) => {
+  const largest = Math.max(...months.flatMap((m) => [m.income, m.expense]));
+  $("months").replaceChildren(...months.reverse().map((m) => {
+    const row = element("tr");
+    const flow = element("td", "flow");
+    flow.append(makeBar("income", m.income, largest), makeBar("expense", m.expense, largest));
+    row.append(
+      element("td", "", monthName.format(new Date(`${m.month}-01T00:00:00Z`))),
+      flow,
+      ...[m.income, m.expense, m.net, m.balance].map((value) => element("td", "num", money.format(value)))
+    );
+    return row;
+  }));
+}
+
+function renderChart(type, list) {
+  const rows = CATEGORIES[type]
+    .map((name) => ({ name, total: sum(list.filter((e) => e.type === type && e.category === name)) }))
+    .filter((c) => c.total > 0)
+    .sort((a, b) => b.total - a.total);
+  const chart = $(`${type}-chart`);
+
+  if (rows.length === 0) {
+    chart.replaceChildren(element("p", "muted", `No ${type} to show.`));
+    return;
+  }
+
+  chart.replaceChildren(...rows.map(({ name, total }) => {
     const row = element("div", "bar-row");
     const track = element("div", "track");
-    const bar = element("div", "bar");
-    bar.style.width = `${(total / totals[0].total) * 100}%`;
-    track.append(bar);
+    track.append(makeBar(type, total, rows[0].total));
     row.append(element("span", "", name), track, element("span", "bar-value", money.format(total)));
     return row;
   }));
@@ -126,50 +193,60 @@ function renderChart(list) {
 
 function showAll() {
   $("filter-month").value = "";
-  $("filter-category").value = "";
+  $("filter-kind").value = "";
   render();
 }
 
+function fillCategories() {
+  $("category").replaceChildren(...CATEGORIES[$("type").value].map((c) => new Option(c, c)));
+}
+
 function resetForm() {
+  const type = $("type").value; // keep the type, so several entries of one kind are quick to add
   editingId = null;
-  $("expense-form").reset();
+  $("entry-form").reset();
+  $("type").value = type;
+  fillCategories();
   $("date").value = today();
-  $("form-title").textContent = "Add expense";
-  $("submit").textContent = "Add expense";
+  $("form-title").textContent = "Add entry";
+  $("submit").textContent = "Add entry";
   $("cancel").hidden = true;
 }
 
-function startEdit(expense) {
-  editingId = expense.id;
-  $("amount").value = expense.amount;
-  $("category").value = expense.category;
-  $("date").value = expense.date;
-  $("note").value = expense.note;
-  $("form-title").textContent = "Edit expense";
+function startEdit(entry) {
+  editingId = entry.id;
+  $("type").value = entry.type;
+  fillCategories();
+  $("amount").value = entry.amount;
+  $("category").value = entry.category;
+  $("date").value = entry.date;
+  $("note").value = entry.note;
+  $("form-title").textContent = "Edit entry";
   $("submit").textContent = "Save changes";
   $("cancel").hidden = false;
   $("amount").focus();
 }
 
-function deleteExpense(expense) {
-  if (!confirm(`Delete ${expense.category} expense of ${money.format(expense.amount)}?`)) return;
-  if (!save(expenses.filter((e) => e.id !== expense.id))) return;
-  if (editingId === expense.id) resetForm();
+function deleteEntry(entry) {
+  if (!confirm(`Delete ${entry.category} ${entry.type} of ${money.format(entry.amount)}?`)) return;
+  if (!save(entries.filter((e) => e.id !== entry.id))) return;
+  if (editingId === entry.id) resetForm();
   render();
 }
 
-function submitExpense(event) {
+function submitEntry(event) {
   event.preventDefault();
   const entry = {
     id: editingId ?? newId(),
+    type: $("type").value,
     amount: Number($("amount").value),
     category: $("category").value,
     date: $("date").value,
     note: $("note").value.trim(),
   };
   const next = editingId
-    ? expenses.map((e) => (e.id === editingId ? entry : e))
-    : [...expenses, entry];
+    ? entries.map((e) => (e.id === editingId ? entry : e))
+    : [...entries, entry];
   if (!save(next)) return;
   resetForm();
   render();
@@ -182,18 +259,18 @@ function toCsv(list) {
     if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;
   };
-  const rows = list.map((e) => [e.date, e.category, e.note, e.amount.toFixed(2)]);
-  return [["Date", "Category", "Note", "Amount"], ...rows]
+  const rows = list.map((e) => [e.date, TYPE_NAMES[e.type], e.category, e.note, e.amount.toFixed(2)]);
+  return [["Date", "Type", "Category", "Note", "Amount"], ...rows]
     .map((row) => row.map(cell).join(","))
     .join("\r\n");
 }
 
 function exportCsv() {
   // The leading BOM lets Excel read non-English notes correctly.
-  const blob = new Blob(["\uFEFF" + toCsv(visibleExpenses())], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF" + toCsv(visibleEntries())], { type: "text/csv;charset=utf-8" });
   const link = element("a");
   link.href = URL.createObjectURL(blob);
-  link.download = `expenses-${$("filter-month").value || "all"}.csv`;
+  link.download = `cashflow-${$("filter-month").value || "all"}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
@@ -233,43 +310,49 @@ function isRealDate(text) {
 }
 
 // Turns CSV text into valid entries, plus a message for each row that cannot be used.
-function readExpenses(text) {
+function readEntries(text) {
   const [header = [], ...rows] = parseCsv(text);
   const names = header.map((name) => name.trim().toLowerCase());
-  const [date, category, note, amount] = ["date", "category", "note", "amount"].map((n) => names.indexOf(n));
+  const [date, type, category, note, amount] =
+    ["date", "type", "category", "note", "amount"].map((n) => names.indexOf(n));
   if ([date, category, note, amount].includes(-1)) {
-    throw new Error("The first row must have the columns Date, Category, Note and Amount.");
+    throw new Error("The first row must have the columns Date, Type, Category, Note and Amount.");
   }
 
-  const entries = [];
+  const valid = [];
   const problems = [];
   rows.forEach((row, index) => {
     if (row.every((value) => !value.trim())) return;
     const get = (column) => (row[column] ?? "").trim();
+    // Files from the earlier expense tracker have no Type column.
+    const kind = type === -1 ? "expense" : get(type).toLowerCase();
+    const known = Object.hasOwn(CATEGORIES, kind) ? CATEGORIES[kind] : null;
     const entry = {
       date: get(date),
-      category: CATEGORIES.find((c) => c.toLowerCase() === get(category).toLowerCase()),
+      type: kind,
+      category: known?.find((c) => c.toLowerCase() === get(category).toLowerCase()),
       // Undo the apostrophe that toCsv adds before formula characters.
       note: get(note).replace(/^'(?=[=+\-@])/, "").slice(0, 100),
       amount: Math.round(Number(get(amount)) * 100) / 100,
     };
     let problem = "";
     if (!isRealDate(entry.date)) problem = "date must look like 2026-12-31";
-    else if (!entry.category) problem = `unknown category "${get(category)}"`;
+    else if (!known) problem = "type must be Income or Expense";
+    else if (!entry.category) problem = `unknown ${kind} category "${get(category)}"`;
     else if (!(entry.amount > 0 && Number.isFinite(entry.amount))) problem = "amount must be a number above 0";
     if (problem) problems.push(`Row ${index + 2}: ${problem}`);
-    else entries.push(entry);
+    else valid.push(entry);
   });
-  return { entries, problems };
+  return { valid, problems };
 }
 
 // Skips entries already saved. Counting matches keeps genuine repeats,
 // such as two identical bus fares on one day.
-function withoutDuplicates(entries) {
-  const key = (e) => JSON.stringify([e.date, e.category, e.note, e.amount]);
+function withoutDuplicates(list) {
+  const key = (e) => JSON.stringify([e.date, e.type, e.category, e.note, e.amount]);
   const saved = new Map();
-  for (const e of expenses) saved.set(key(e), (saved.get(key(e)) ?? 0) + 1);
-  return entries.filter((e) => {
+  for (const e of entries) saved.set(key(e), (saved.get(key(e)) ?? 0) + 1);
+  return list.filter((e) => {
     const left = saved.get(key(e)) ?? 0;
     if (left > 0) saved.set(key(e), left - 1);
     return left === 0;
@@ -280,15 +363,15 @@ async function importCsv(file) {
   const status = $("import-status");
   status.textContent = "";
   try {
-    const { entries, problems } = readExpenses(await file.text());
-    const added = withoutDuplicates(entries);
+    const { valid, problems } = readEntries(await file.text());
+    const added = withoutDuplicates(valid);
     if (added.length > 0) {
-      if (!save([...expenses, ...added.map((e) => ({ id: newId(), ...e }))])) {
-        throw new Error("The browser could not save the expenses.");
+      if (!save([...entries, ...added.map((e) => ({ id: newId(), ...e }))])) {
+        throw new Error("The browser could not save the entries.");
       }
       showAll();
     }
-    const lines = [`Added ${added.length}. Already saved: ${entries.length - added.length}. Rows with problems: ${problems.length}.`];
+    const lines = [`Added ${added.length}. Already saved: ${valid.length - added.length}. Rows with problems: ${problems.length}.`];
     lines.push(...problems.slice(0, 5));
     if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
     status.textContent = lines.join("\n");
@@ -299,14 +382,24 @@ async function importCsv(file) {
 
 // ---------- Start ----------
 
-$("category").append(...CATEGORIES.map((c) => new Option(c, c)));
-$("filter-category").append(new Option("All categories", ""), ...CATEGORIES.map((c) => new Option(c, c)));
+$("filter-kind").append(
+  new Option("Income and expenses", ""),
+  new Option("All income", "income"),
+  new Option("All expenses", "expense")
+);
+for (const [type, names] of Object.entries(CATEGORIES)) {
+  const group = element("optgroup");
+  group.label = `${TYPE_NAMES[type]} categories`;
+  group.append(...names.map((name) => new Option(name, `${type}:${name}`)));
+  $("filter-kind").append(group);
+}
 $("filter-month").value = today().slice(0, 7);
 
-$("expense-form").addEventListener("submit", submitExpense);
+$("entry-form").addEventListener("submit", submitEntry);
+$("type").addEventListener("change", fillCategories);
 $("cancel").addEventListener("click", resetForm);
 $("filter-month").addEventListener("input", render);
-$("filter-category").addEventListener("input", render);
+$("filter-kind").addEventListener("input", render);
 $("clear-filters").addEventListener("click", showAll);
 $("export").addEventListener("click", exportCsv);
 $("import").addEventListener("click", () => $("import-file").click());

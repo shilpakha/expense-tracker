@@ -1,32 +1,40 @@
-# Expense Tracker
+# Cash Flow Tracker
 
-A small web app for recording daily expenses, built with plain HTML, CSS and JavaScript. It has no dependencies, build step or login.
+A small web app for recording income and expenses, built with plain HTML, CSS and JavaScript. It has no dependencies, build step or login.
 
 **Live app:** https://shilpakha.github.io/expense-tracker/
 
 ## Features
 
-- Add, edit and delete expenses
-- Filter by month and category
-- See the total and a category-wise bar chart
+- Add, edit and delete income and expense entries
+- See income, expenses, net cash flow and your overall balance
+- Compare months, with a closing balance that carries forward
+- See income and expenses by category
+- Filter by month, type and category
 - Export the filtered list to CSV
-- Import a CSV to restore a backup or copy expenses to another device
+- Import a CSV to restore a backup or copy entries to another device
 - Works on desktop and mobile
 
 ## Run it
 
 Use the live app above, or download or clone the repository and open `index.html` in your browser.
 
+## How the balance works
+
+The balance is all income minus all expenses, starting from zero. To start from money you already have, add it as an income entry in the **Other** category. It will count as income in that month.
+
 ## Where your data is stored
 
-Expenses are saved in your browser's `localStorage`. They stay on your device, and clearing your browser data deletes them.
+Entries are saved in your browser's `localStorage`. They stay on your device, and clearing your browser data deletes them.
 
 ## Back up and restore
 
-1. Click **Show all**, then **Export CSV**. The export only includes the expenses currently shown, and the app starts on the current month.
-2. To restore, or to copy expenses to another device, click **Import CSV** and choose that file.
+1. Click **Show all**, then **Export CSV**. The export only includes the entries currently shown, and the app starts on the current month.
+2. To restore, or to copy entries to another device, click **Import CSV** and choose that file.
 
-Importing adds to your list and skips expenses that are already saved. The file needs the columns `Date`, `Category`, `Note` and `Amount`, with dates written like `2026-12-31`. Spreadsheet apps can change the date format when they save a CSV, so keep the original file as your backup.
+Importing adds to your list and skips entries that are already saved. The file needs the columns `Date`, `Type`, `Category`, `Note` and `Amount`, with dates written like `2026-12-31` and a type of `Income` or `Expense`. Files without a `Type` column, such as exports from the earlier expense-only version, are imported as expenses.
+
+Spreadsheet apps can change the date format when they save a CSV, so keep the original file as your backup.
 
 ## Customise
 
