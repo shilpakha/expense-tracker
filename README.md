@@ -41,6 +41,12 @@ Open the **Assets** page to record what you own. Each type has its own details, 
 - Insurance cover is shown separately and is not part of the total value.
 - Assets do not change your cash flow or balance.
 
+### Your own asset types
+
+Open **Add or remove asset types** under the asset form. Enter a name, such as "Mutual fund", and the details to record, such as "Folio number, Units". To add more details later, enter the same name with the new details. You can remove a type you added once no assets use it.
+
+Importing an assets file also adds any types it contains that you don't have yet.
+
 ## Your own categories
 
 Open **Add or remove categories** under the entry form, choose a type and enter a name. You can remove a category you added once no entries use it.

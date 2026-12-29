@@ -578,9 +578,9 @@ function withoutDuplicates(list, savedItems, key) {
   });
 }
 
-function importSummary(added, valid, problems, newCategories = []) {
+function importSummary(added, valid, problems, newNames, newLabel) {
   const lines = [`Added ${added}. Already saved: ${valid - added}. Rows with problems: ${problems.length}.`];
-  if (newCategories.length > 0) lines.push(`New categories: ${newCategories.join(", ")}.`);
+  if (newNames.length > 0) lines.push(`${newLabel}: ${newNames.join(", ")}.`);
   lines.push(...problems.slice(0, 5));
   if (problems.length > 5) lines.push(`…and ${problems.length - 5} more.`);
   return lines.join("\n");
@@ -598,7 +598,7 @@ async function importCsv(file) {
       }
       showAll();
     }
-    status.textContent = importSummary(added.length, valid.length, problems, newCategories);
+    status.textContent = importSummary(added.length, valid.length, problems, newCategories, "New categories");
   } catch (error) {
     status.textContent = `Nothing was imported. ${error.message}`;
   }

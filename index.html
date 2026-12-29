@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f5f4">
   <title>Cash Flow Tracker</title>
   <!-- Raise v in this file when a script or style changes, so browsers do not mix old and new files. -->
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <main>
@@ -69,8 +69,8 @@
             <button type="submit" class="secondary">Add category</button>
           </div>
         </form>
-        <p id="category-status" role="status"></p>
-        <ul id="custom-categories"></ul>
+        <p id="category-status" class="manager-status" role="status"></p>
+        <ul id="custom-categories" class="manager-list"></ul>
       </details>
     </section>
 
@@ -176,6 +176,22 @@
           </div>
         </form>
         <p id="asset-error" class="error" role="alert"></p>
+        <details id="type-manager">
+          <summary>Add or remove asset types</summary>
+          <form id="type-form">
+            <label>New type name
+              <input type="text" id="type-name" maxlength="30" placeholder="For example Mutual fund" required>
+            </label>
+            <label class="wide">Details to record, separated by commas
+              <input type="text" id="type-details" maxlength="300" placeholder="For example Folio number, Units">
+            </label>
+            <div class="actions">
+              <button type="submit" class="secondary">Add asset type</button>
+            </div>
+          </form>
+          <p id="type-status" class="manager-status" role="status"></p>
+          <ul id="custom-types" class="manager-list"></ul>
+        </details>
       </section>
 
       <section class="summary" aria-label="Assets summary">
@@ -198,7 +214,7 @@
       </section>
     </div>
   </main>
-  <script src="app.js?v=2"></script>
-  <script src="assets.js?v=2"></script>
+  <script src="app.js?v=3"></script>
+  <script src="assets.js?v=3"></script>
 </body>
 </html>
